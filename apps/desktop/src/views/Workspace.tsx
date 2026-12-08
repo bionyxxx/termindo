@@ -3,7 +3,7 @@ import { Plus, X, Home, Radio } from "lucide-react";
 import { useApp } from "../stores/app";
 import { useSettings } from "../stores/settings";
 import { confirmDialog, promptInput, useUi } from "../stores/ui";
-import { HOME_TAB, layoutPaneIds, persistSession, restoreSession, useWorkspace, type Tab } from "../stores/workspace";
+import { HOME_TAB, activePaneId, layoutPaneIds, persistSession, restoreSession, useWorkspace, type Tab } from "../stores/workspace";
 import { findSession, setShortcutFilter } from "../terminal/registry";
 import { dropZone, startDrag } from "../lib/drag";
 import { cn, isMac } from "../lib/utils";
@@ -25,6 +25,8 @@ type Action =
   | "closePane"
   | "splitRight"
   | "splitDown"
+  | "splitRightHost"
+  | "splitDownHost"
   | "nextTab"
   | "prevTab"
   | "search"
@@ -56,10 +58,11 @@ function matchShortcut(e: KeyboardEvent): Action | null {
         return "palette";
       case "KeyW":
         return "closePane";
+      // Alt picks the host for the new pane instead of duplicating this one.
       case "KeyD":
-        return "splitRight";
+        return e.altKey ? "splitRightHost" : "splitRight";
       case "KeyE":
-        return "splitDown";
+        return e.altKey ? "splitDownHost" : "splitDown";
       case "KeyF":
         return "search";
       case "KeyS":
@@ -73,12 +76,6 @@ function matchShortcut(e: KeyboardEvent): Action | null {
   if (!e.shiftKey && e.code === "Digit0") return "fontReset";
   if (!e.shiftKey && /^Digit[1-9]$/.test(e.code)) return `tab${Number(e.code.slice(5))}`;
   return null;
-}
-
-export function activePaneId(): string | null {
-  const ws = useWorkspace.getState();
-  const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
-  return tab && tab.kind === "terminal" ? tab.activePaneId : null;
 }
 
 async function closeTabWithConfirm(tab: Tab) {
@@ -120,6 +117,10 @@ function runAction(action: Action) {
     case "splitRight":
     case "splitDown":
       if (pane) ws.splitPane(pane, action === "splitRight" ? "horizontal" : "vertical");
+      break;
+    case "splitRightHost":
+    case "splitDownHost":
+      if (pane) ui.openPaletteForSplit(pane, action === "splitRightHost" ? "horizontal" : "vertical");
       break;
     case "nextTab":
       ws.cycleTab(1);
@@ -179,7 +180,12 @@ function useShortcuts() {
 function TabButton({ tab }: { tab: Tab }) {
   const { activeTabId, setActiveTab, moveTab, panes, renameTab } = useWorkspace();
   const active = tab.id === activeTabId;
-  const statuses = tab.kind === "terminal" ? layoutPaneIds(tab.layout).map((id) => panes[id]?.status ?? "closed") : [];
+  const paneIds = tab.kind === "terminal" ? layoutPaneIds(tab.layout) : [];
+  const statuses = paneIds.map((id) => panes[id]?.status ?? "closed");
+  // Panes of one tab can be on different hosts; then the tab color no longer stands for all of them.
+  const mixed = new Set(paneIds.map((id) => panes[id]?.color)).size > 1;
+  const titles = paneIds.map((id) => panes[id]?.title).filter(Boolean);
+  const hint = mixed ? titles.join(" · ") : undefined;
   const status = statuses.includes("connected")
     ? "connected"
     : statuses.includes("connecting")
@@ -198,6 +204,7 @@ function TabButton({ tab }: { tab: Tab }) {
         }
       }}
       onClick={() => setActiveTab(tab.id)}
+      title={hint}
       onDoubleClick={() =>
         void promptInput({ title: "Rename tab", label: "Title", defaultValue: tab.title }).then((title) => {
           if (title) renameTab(tab.id, title);
@@ -211,7 +218,7 @@ function TabButton({ tab }: { tab: Tab }) {
     >
       {tab.kind === "sftp" ? (
         <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-indigo" />
-      ) : tab.color ? (
+      ) : tab.color && !mixed ? (
         <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: tab.color }} />
       ) : (
         <StatusDot status={status} />

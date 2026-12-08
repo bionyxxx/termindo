@@ -18,6 +18,13 @@ export interface Pane {
   color?: string;
 }
 
+/** Host to open in the new pane of a split. Without one, `splitPane` duplicates the source pane. */
+export interface SplitTarget {
+  target: ConnectTarget;
+  title: string;
+  color?: string;
+}
+
 export type LayoutNode =
   | { type: "pane"; paneId: string }
   | { type: "split"; id: string; orientation: Orientation; children: LayoutNode[] };
@@ -53,7 +60,7 @@ interface WorkspaceStore {
   setActiveTab: (id: string) => void;
   closeTab: (id: string) => void;
   closePane: (paneId: string) => void;
-  splitPane: (paneId: string, orientation: Orientation) => string | null;
+  splitPane: (paneId: string, orientation: Orientation, open?: SplitTarget) => string | null;
   focusPane: (paneId: string) => void;
   focusNeighbor: (dir: "left" | "right" | "up" | "down") => void;
   setPaneStatus: (paneId: string, status: PaneStatus, error?: string) => void;
@@ -164,15 +171,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     });
   },
 
-  splitPane: (paneId, orientation) => {
+  splitPane: (paneId, orientation, open) => {
     const s = get();
     const pane = s.panes[paneId];
     if (!pane) return null;
     const tab = s.tabs.find((t) => t.id === pane.tabId);
     if (!tab || tab.kind !== "terminal") return null;
     const newId = uid();
+    // `tabId` has to be carried over explicitly here: the `open` branch does not spread the old pane.
+    const next: Pane = open
+      ? { id: newId, tabId: pane.tabId, title: open.title, target: open.target, status: "connecting", color: open.color }
+      : { ...pane, id: newId, status: "connecting", error: undefined };
     set({
-      panes: { ...s.panes, [newId]: { ...pane, id: newId, status: "connecting", error: undefined } },
+      panes: { ...s.panes, [newId]: next },
       tabs: s.tabs.map((t) =>
         t.id === tab.id ? { ...tab, layout: insertSplit(tab.layout, paneId, newId, orientation), activePaneId: newId } : t,
       ),
@@ -245,6 +256,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   },
 }));
 
+/** The focused pane of the active terminal tab, or `null` when it is not a terminal tab. */
+export function activePaneId(): string | null {
+  const ws = useWorkspace.getState();
+  const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+  return tab && tab.kind === "terminal" ? tab.activePaneId : null;
+}
+
 // -- session persistence ------------------------------------------------------------
 
 interface SavedTab {
@@ -254,7 +272,9 @@ interface SavedTab {
   target?: ConnectTarget;
   layout?: SavedLayout;
 }
-type SavedLayout = { type: "pane"; target: ConnectTarget; title: string } | { type: "split"; orientation: Orientation; children: SavedLayout[] };
+type SavedLayout =
+  | { type: "pane"; target: ConnectTarget; title: string; color?: string }
+  | { type: "split"; orientation: Orientation; children: SavedLayout[] };
 
 function stripTarget(t: ConnectTarget): ConnectTarget {
   return { hostId: t.hostId ?? null, quick: t.quick ?? null };
@@ -263,7 +283,7 @@ function stripTarget(t: ConnectTarget): ConnectTarget {
 function saveLayout(node: LayoutNode, panes: Record<string, Pane>): SavedLayout | null {
   if (node.type === "pane") {
     const p = panes[node.paneId];
-    return p ? { type: "pane", target: stripTarget(p.target), title: p.title } : null;
+    return p ? { type: "pane", target: stripTarget(p.target), title: p.title, color: p.color } : null;
   }
   const children = node.children.map((c) => saveLayout(c, panes)).filter((c): c is SavedLayout => !!c);
   return children.length ? { type: "split", orientation: node.orientation, children } : null;
@@ -302,7 +322,8 @@ export async function restoreSession(): Promise<number> {
     const build = (n: SavedLayout): LayoutNode => {
       if (n.type === "pane") {
         const id = uid();
-        panes[id] = { id, tabId, title: n.title, target: n.target, status: "connecting", color: st.color };
+        // Older sessions have no per-pane color; those panes keep inheriting the tab color.
+        panes[id] = { id, tabId, title: n.title, target: n.target, status: "connecting", color: n.color ?? st.color };
         return { type: "pane", paneId: id };
       }
       return { type: "split", id: uid(), orientation: n.orientation, children: n.children.map(build) };

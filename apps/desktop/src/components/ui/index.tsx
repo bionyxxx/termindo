@@ -258,6 +258,13 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   );
 }
 
+/** Shared Radix dropdown / context-menu styling. */
+export const MENU = "z-50 min-w-[180px] rounded-lg border border-line bg-panel-2 p-1 text-fg-2 shadow-xl";
+export const MENU_ITEM =
+  "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-panel-3 data-[highlighted]:text-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
+export const MENU_DANGER = "text-danger data-[highlighted]:text-danger";
+export const MENU_SEPARATOR = "my-1 h-px bg-line";
+
 /** Uppercase monospace caption ("GROUPS", "CONNECTION", table heads). */
 export function Caption({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("font-mono text-[11px] uppercase tracking-[0.08em] text-muted", className)}>{children}</div>;

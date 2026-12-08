@@ -16,7 +16,9 @@ Dibangun dengan **Rust** (Tauri 2, russh, rusqlite, Axum) dan **React + TypeScri
   sambung ulang otomatis, xterm.js yang dirender dengan WebGL, dilengkapi pencarian, tema,
   salin/tempel, dan tautan yang bisa diklik.
 - **Workspace**: tab (seret untuk mengubah urutan), split pane horizontal/vertikal, navigasi
-  keyboard, broadcast input ke semua pane, pemulihan sesi saat aplikasi dibuka.
+  keyboard, broadcast input ke semua pane, pemulihan sesi saat aplikasi dibuka. Pane dalam satu
+  tab boleh menunjuk host berbeda: pakai chevron di tombol **Split**, klik kanan header pane,
+  atau `Ctrl+Shift+Alt+D` / `Ctrl+Shift+Alt+E` (⌘⇧⌥D / ⌘⇧⌥E) untuk split lalu memilih host.
 - **Host & snippet**: grup bertingkat, tag, pencarian, command palette (Ctrl+K), koneksi cepat
   `user@host:port`, impor `~/.ssh/config` (termasuk key), backup JSON/CSV, snippet dengan
   `{{placeholders}}` yang bisa dijalankan di satu atau banyak sesi, riwayat koneksi.

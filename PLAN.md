@@ -225,7 +225,7 @@ yang diuji manual di aplikasi disebut di bagian Verifikasi.
 |---|---|---|
 | F1 Fondasi | ✅ | Workspace, Tauri shell, skema SQLite + migrasi, vault (Argon2id/HKDF/XChaCha20-Poly1305), recovery key, OS keychain unlock, CI di 3 OS |
 | F2 SSH core | ✅ | russh 0.65: password, key (+passphrase), agent, keyboard-interactive, ProxyJump; TOFU host key; keepalive, auto-reconnect; PTY shell; xterm.js via raw IPC channel (WebGL dengan fallback DOM) |
-| F3 Workspace UX | ✅ | Tabs (drag), split pane, broadcast input, restore sesi, host/grup/tag, command palette, snippet + placeholder, import `~/.ssh/config`, JSON/CSV backup, riwayat |
+| F3 Workspace UX | ✅ | Tabs (drag), split pane (termasuk split ke host lain dalam satu tab), broadcast input, restore sesi, host/grup/tag, command palette, snippet + placeholder, import `~/.ssh/config`, JSON/CSV backup, riwayat |
 | F4 SFTP | ✅ | Dual pane, drag & drop (termasuk dari file manager), queue + prioritas, pause/resume/retry, edit remote, chmod/rename/delete |
 | F5 Sync & akun | ✅ | Server Axum + Postgres, JWT + refresh rotation, E2E record envelope, LWW + tombstone, device management, recovery, Docker compose untuk self-host |
 | F6 Polish & rilis | 🟡 | Packaging (`.deb`, `.rpm`, AppImage, `.dmg`, `.msi`, NSIS), auto-update (`.deb`/`.rpm` manual), ProxyJump di editor host, daftar & hapus known hosts |

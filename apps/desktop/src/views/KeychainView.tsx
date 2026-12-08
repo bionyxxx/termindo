@@ -7,7 +7,7 @@ import { api, errorMessage } from "../lib/api";
 import { useData } from "../stores/data";
 import { confirmDialog, promptInput, toast } from "../stores/ui";
 import type { CredentialInfo, CredentialKind, KeyInspection } from "../lib/types";
-import { Badge, Button, Caption, Dialog, Empty, Field, Input, PageHeader, Textarea } from "../components/ui";
+import { Badge, Button, Caption, Dialog, Empty, Field, Input, MENU, MENU_DANGER, MENU_ITEM, MENU_SEPARATOR, PageHeader, Textarea } from "../components/ui";
 
 const COLS = "grid grid-cols-[minmax(180px,1.5fr)_minmax(110px,0.8fr)_minmax(180px,1.8fr)_90px_90px_76px] items-center gap-4";
 import { cn, timeAgo } from "../lib/utils";
@@ -165,9 +165,6 @@ export function KeychainView() {
     if (!body) return k;
     return `${algo} ${body.length > 24 ? `${body.slice(0, 16)}…${body.slice(-4)}` : body}`;
   };
-  const MENU_ITEM =
-    "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg-2 outline-none data-[highlighted]:bg-panel-3 data-[highlighted]:text-fg";
-
   return (
     <div className="px-8 pb-8 pt-4">
       <PageHeader
@@ -244,15 +241,15 @@ export function KeychainView() {
                       </Button>
                     </DM.Trigger>
                     <DM.Portal>
-                      <DM.Content align="end" sideOffset={4} className="z-50 min-w-[180px] rounded-lg border border-line bg-panel-2 p-1 shadow-xl">
+                      <DM.Content align="end" sideOffset={4} className={MENU}>
                         <DM.Item className={MENU_ITEM} onSelect={() => void reveal(c)}>
                           <Eye size={14} /> Copy {c.kind === "password" ? "password" : "private key"}
                         </DM.Item>
                         <DM.Item className={MENU_ITEM} onSelect={() => setEditing({ cred: c, kind: c.kind })}>
                           <Pencil size={14} /> Edit
                         </DM.Item>
-                        <DM.Separator className="my-1 h-px bg-line" />
-                        <DM.Item className={cn(MENU_ITEM, "text-danger data-[highlighted]:text-danger")} onSelect={() => void del(c)}>
+                        <DM.Separator className={MENU_SEPARATOR} />
+                        <DM.Item className={cn(MENU_ITEM, MENU_DANGER)} onSelect={() => void del(c)}>
                           <Trash2 size={14} /> Delete
                         </DM.Item>
                       </DM.Content>

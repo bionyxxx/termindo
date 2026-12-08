@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
 import { ArrowRightLeft, ArrowUpDown, Code2, CornerDownLeft, Lock, Plus, Search, Server, Settings, Zap } from "lucide-react";
-import { connectHost, parseQuick, quickConnect, sftpHost } from "../lib/actions";
+import { connectHost, parseQuick, quickConnect, sftpHost, type SplitInto } from "../lib/actions";
 import { cn, isMac } from "../lib/utils";
 import { hostColor, hostTitle, useData } from "../stores/data";
 import { Caption, Kbd } from "./ui";
@@ -35,13 +35,18 @@ function score(text: string, q: string): number {
 }
 
 export function CommandPalette() {
-  const { paletteOpen, setPaletteOpen, setView, setSnippetPaletteOpen } = useUi();
+  const { paletteOpen, paletteMode, setPaletteOpen, setView, setSnippetPaletteOpen } = useUi();
   const hosts = useData((s) => s.hosts);
   const groups = useData((s) => s.groups);
   const { tabs, setActiveTab } = useWorkspace();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const splitting = paletteMode.kind === "split";
+  const into = useMemo<SplitInto | undefined>(
+    () => (paletteMode.kind === "split" ? { paneId: paletteMode.paneId, orientation: paletteMode.orientation } : undefined),
+    [paletteMode],
+  );
 
   useEffect(() => {
     if (paletteOpen) {
@@ -70,11 +75,12 @@ export function CommandPalette() {
             ]
               .filter(Boolean)
               .join(" · "),
-            run: (alt) => (alt ? sftpHost(h) : connectHost(h)),
+            // SFTP always opens its own tab, so the alt path is off while splitting.
+            run: (alt) => (alt && !splitting ? sftpHost(h) : connectHost(h, into)),
           },
         });
     }
-    for (const t of tabs) {
+    for (const t of splitting ? [] : tabs) {
       const s = score(t.title, query);
       if (s > 0 && query)
         out.push({ s, item: { id: `t:${t.id}`, section: "Tabs", icon: ArrowRightLeft, title: `Switch to ${t.title}`, subtitle: t.kind, run: () => setActiveTab(t.id) } });
@@ -86,7 +92,7 @@ export function CommandPalette() {
       { id: "a:settings", section: "Actions", icon: Settings, title: "Settings", run: () => (setActiveTab(HOME_TAB), setView("settings")) },
       { id: "a:lock", section: "Actions", icon: Lock, title: "Lock vault", kbd: `${mod} ⇧ L`, run: () => void useApp.getState().lock() },
     ];
-    for (const a of actions) {
+    for (const a of splitting ? [] : actions) {
       const s = score(a.title, query);
       if (s > 0) out.push({ s: s - 0.5, item: a });
     }
@@ -102,7 +108,7 @@ export function CommandPalette() {
           icon: Zap,
           title: `Quick connect to “${q.trim()}”`,
           subtitle: `ssh ${quick.username ? quick.username + "@" : ""}${quick.hostname}:${quick.port ?? 22}`,
-          run: () => void quickConnect(q),
+          run: () => void quickConnect(q, into),
         },
       });
     }
@@ -110,7 +116,7 @@ export function CommandPalette() {
     // Group by section (stable within a section), so keyboard order matches what is shown.
     const list = SECTIONS.flatMap((sec) => out.filter((o) => o.item.section === sec).map((o) => o.item));
     return list.slice(0, 50);
-  }, [q, hosts, groups, tabs, setActiveTab, setView, setSnippetPaletteOpen]);
+  }, [q, hosts, groups, tabs, setActiveTab, setView, setSnippetPaletteOpen, splitting, into]);
 
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
@@ -130,8 +136,8 @@ export function CommandPalette() {
       <RDialog.Portal>
         <RDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
         <RDialog.Content className="fixed left-1/2 top-[110px] z-50 flex max-h-[calc(100vh-160px)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-[14px] border border-line bg-panel-2 shadow-2xl outline-none">
-          <RDialog.Title className="sr-only">Command palette</RDialog.Title>
-          <RDialog.Description className="sr-only">Search hosts and actions</RDialog.Description>
+          <RDialog.Title className="sr-only">{splitting ? "Split to host" : "Command palette"}</RDialog.Title>
+          <RDialog.Description className="sr-only">{splitting ? "Pick the host for the new pane" : "Search hosts and actions"}</RDialog.Description>
           <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
             <Search size={18} className="shrink-0 text-accent" />
             <input
@@ -150,7 +156,7 @@ export function CommandPalette() {
                   run(sel, e.shiftKey || e.ctrlKey || e.metaKey);
                 }
               }}
-              placeholder="Search hosts, or type user@host:port to connect…"
+              placeholder={splitting ? "Split to host… (type user@host:port to connect)" : "Search hosts, or type user@host:port to connect…"}
               spellCheck={false}
               className="min-w-0 flex-1 bg-transparent text-[17px] text-fg caret-accent outline-none placeholder:text-muted"
             />
@@ -160,7 +166,7 @@ export function CommandPalette() {
             {items.length === 0 && <div className="px-3 py-8 text-center text-[13px] text-muted">No results</div>}
             {items.map((it, i) => (
               <Fragment key={it.id}>
-                {(i === 0 || items[i - 1].section !== it.section) && <Caption className="px-3 pb-1.5 pt-2.5">{it.section}</Caption>}
+                {(i === 0 || items[i - 1].section !== it.section) && <Caption className="px-3 pb-1.5 pt-2.5">{splitting && it.section === "Hosts" ? "Split to" : it.section}</Caption>}
                 <button
                   data-idx={i}
                   onMouseMove={() => setSel(i)}
@@ -182,8 +188,8 @@ export function CommandPalette() {
                   </div>
                   {it.id.startsWith("h:") && i === sel ? (
                     <span className="flex shrink-0 gap-1.5">
-                      <Kbd className="bg-panel-2">↵ SSH</Kbd>
-                      <Kbd className="bg-panel-2">{mod} ↵ SFTP</Kbd>
+                      <Kbd className="bg-panel-2">↵ {splitting ? "Split" : "SSH"}</Kbd>
+                      {!splitting && <Kbd className="bg-panel-2">{mod} ↵ SFTP</Kbd>}
                     </span>
                   ) : (
                     it.kbd && <Kbd className="shrink-0">{it.kbd}</Kbd>
@@ -197,11 +203,13 @@ export function CommandPalette() {
               <ArrowUpDown size={13} /> Navigate
             </span>
             <span className="flex items-center gap-1.5">
-              <CornerDownLeft size={13} /> Open
+              <CornerDownLeft size={13} /> {splitting ? "Split" : "Open"}
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="font-mono text-fg-2">{mod} ↵</span> SFTP
-            </span>
+            {!splitting && (
+              <span className="flex items-center gap-1.5">
+                <span className="font-mono text-fg-2">{mod} ↵</span> SFTP
+              </span>
+            )}
           </div>
         </RDialog.Content>
       </RDialog.Portal>
