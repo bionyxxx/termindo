@@ -1,15 +1,16 @@
 import { useMemo, useState } from "react";
 import * as DM from "@radix-ui/react-dropdown-menu";
 import * as CM from "@radix-ui/react-context-menu";
-import { Plus, Search, Server, Terminal, FolderOpen, Pencil, Copy, Trash2, FileInput, LayoutGrid, List, MoreHorizontal, Clock, Eye, EyeOff } from "lucide-react";
+import { Plus, Search, Server, Terminal, FolderOpen, Pencil, Copy, Columns2, Trash2, FileInput, LayoutGrid, List, MoreHorizontal, Clock, Eye, EyeOff } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { connectHost, sftpHost } from "../lib/actions";
+import { useWorkspace } from "../stores/workspace";
 import { startDrag } from "../lib/drag";
 import { cn, timeAgo } from "../lib/utils";
 import { emptyHost, groupDescendants, groupHostCount, hostColor, hostTitle, useData } from "../stores/data";
 import { confirmDialog, toast, useUi } from "../stores/ui";
 import type { Host } from "../lib/types";
-import { Badge, Button, Empty, Input, PageHeader } from "../components/ui";
+import { Badge, Button, Empty, Input, MENU, MENU_DANGER, MENU_ITEM, MENU_SEPARATOR, PageHeader } from "../components/ui";
 import { HostEditor } from "./HostEditor";
 
 type Layout = "grid" | "list";
@@ -33,10 +34,6 @@ function readHidden(): boolean {
   }
 }
 
-const MENU_ITEM =
-  "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-panel-3 data-[highlighted]:text-fg";
-const MENU = "z-50 min-w-[180px] rounded-lg border border-line bg-panel-2 p-1 text-fg-2 shadow-xl";
-
 function useHostActions(host: Host, onEdit: () => void) {
   const loadHosts = useData((s) => s.loadHosts);
   const del = async () => {
@@ -54,9 +51,26 @@ function useHostActions(host: Host, onEdit: () => void) {
       .hostDuplicate(host.id)
       .then(() => loadHosts())
       .catch((e) => toast(errorMessage(e), "error"));
+  // Split from the host list: the reverse of "split, then pick a host" in the terminal.
+  // The hosts list lives on the Home tab, so fall back to the last terminal tab that is open.
+  const targetPane = useWorkspace((s) => {
+    const active = s.tabs.find((t) => t.id === s.activeTabId);
+    if (active?.kind === "terminal") return active.activePaneId;
+    for (let i = s.tabs.length - 1; i >= 0; i--) {
+      const t = s.tabs[i];
+      if (t.kind === "terminal") return t.activePaneId;
+    }
+    return null;
+  });
   return [
     { icon: Terminal, label: "Connect", run: () => connectHost(host) },
     { icon: FolderOpen, label: "Open SFTP", run: () => sftpHost(host) },
+    {
+      icon: Columns2,
+      label: "Split into open terminal",
+      disabled: !targetPane,
+      run: () => targetPane && connectHost(host, { paneId: targetPane, orientation: "horizontal" }),
+    },
     null,
     { icon: Pencil, label: "Edit", run: onEdit },
     { icon: Copy, label: "Duplicate", run: duplicate },
@@ -74,11 +88,11 @@ function HostMenu({ host, onEdit, children }: { host: Host; onEdit: () => void; 
         <CM.Content className={MENU}>
           {items.map((it, i) =>
             it ? (
-              <CM.Item key={it.label} onSelect={it.run} className={cn(MENU_ITEM, "danger" in it && "text-danger data-[highlighted]:text-danger")}>
+              <CM.Item key={it.label} onSelect={it.run} disabled={"disabled" in it && it.disabled} className={cn(MENU_ITEM, "danger" in it && MENU_DANGER)}>
                 <it.icon size={14} /> {it.label}
               </CM.Item>
             ) : (
-              <CM.Separator key={i} className="my-1 h-px bg-line" />
+              <CM.Separator key={i} className={MENU_SEPARATOR} />
             ),
           )}
         </CM.Content>
@@ -100,11 +114,11 @@ function MoreButton({ host, onEdit }: { host: Host; onEdit: () => void }) {
         <DM.Content align="end" sideOffset={4} className={MENU}>
           {items.map((it, i) =>
             it ? (
-              <DM.Item key={it.label} onSelect={it.run} className={cn(MENU_ITEM, "danger" in it && "text-danger data-[highlighted]:text-danger")}>
+              <DM.Item key={it.label} onSelect={it.run} disabled={"disabled" in it && it.disabled} className={cn(MENU_ITEM, "danger" in it && MENU_DANGER)}>
                 <it.icon size={14} /> {it.label}
               </DM.Item>
             ) : (
-              <DM.Separator key={i} className="my-1 h-px bg-line" />
+              <DM.Separator key={i} className={MENU_SEPARATOR} />
             ),
           )}
         </DM.Content>

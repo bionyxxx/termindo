@@ -4,6 +4,13 @@ import type { PromptEvent } from "../lib/types";
 
 export type View = "hosts" | "snippets" | "keychain" | "knownHosts" | "history" | "settings";
 
+/**
+ * What the command palette does when a host is picked: open a new tab (the default) or fill the
+ * new pane of a split. Declared locally instead of importing `Orientation` from the workspace
+ * store, to keep this store free of workspace imports.
+ */
+export type PaletteMode = { kind: "tab" } | { kind: "split"; paneId: string; orientation: "horizontal" | "vertical" };
+
 export interface ToastAction {
   label: string;
   onClick: () => void;
@@ -50,7 +57,10 @@ interface UiStore {
   hostGroup: string | null;
   setHostGroup: (id: string | null) => void;
   paletteOpen: boolean;
+  paletteMode: PaletteMode;
+  /** Always resets the mode, so the palette can never get stuck in split mode. */
   setPaletteOpen: (open: boolean) => void;
+  openPaletteForSplit: (paneId: string, orientation: "horizontal" | "vertical") => void;
   snippetPaletteOpen: boolean;
   setSnippetPaletteOpen: (open: boolean) => void;
   toasts: Toast[];
@@ -74,7 +84,9 @@ export const useUi = create<UiStore>((set) => ({
   hostGroup: null,
   setHostGroup: (hostGroup) => set({ hostGroup }),
   paletteOpen: false,
-  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  paletteMode: { kind: "tab" },
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen, paletteMode: { kind: "tab" } }),
+  openPaletteForSplit: (paneId, orientation) => set({ paletteOpen: true, paletteMode: { kind: "split", paneId, orientation } }),
   snippetPaletteOpen: false,
   setSnippetPaletteOpen: (snippetPaletteOpen) => set({ snippetPaletteOpen }),
   toasts: [],
