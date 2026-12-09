@@ -101,7 +101,7 @@ function ColorPicker({ value, onChange }: { value: string | null; onChange: (c: 
 
 const toPort = (v: string) => Math.min(65535, Math.max(0, Math.floor(Number(v)) || 0));
 
-/** Saved port forwards. Remote forwarding is not offered until it is implemented. */
+/** Saved port forwards: local (-L), remote (-R) and dynamic (-D). */
 function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onChange: (f: PortForward[]) => void }) {
   const update = (i: number, patch: Partial<PortForward>) => onChange(forwards.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const add = () => onChange([...forwards, { id: uid(), kind: "local", bindHost: "127.0.0.1", bindPort: 0, destHost: "127.0.0.1", destPort: 0 }]);
@@ -110,6 +110,7 @@ function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onCha
       {forwards.map((f, i) => {
         const exposed = f.bindHost !== "127.0.0.1";
         const dynamic = f.kind === "dynamic";
+        const remote = f.kind === "remote";
         return (
           <div key={f.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
             <div
@@ -128,19 +129,28 @@ function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onCha
                   }}
                 >
                   <option value="local">Local</option>
+                  <option value="remote">Remote</option>
                   <option value="dynamic">Dynamic (SOCKS5)</option>
                 </Select>
               </Field>
-              <Field label="Local port">
-                <Input type="number" min={1} max={65535} value={f.bindPort || ""} onChange={(e) => update(i, { bindPort: toPort(e.target.value) })} placeholder={dynamic ? "1080" : "5433"} />
+              <Field label={remote ? "Server port" : "Local port"}>
+                <Input
+                  type="number"
+                  min={remote ? 0 : 1}
+                  max={65535}
+                  value={f.bindPort || ""}
+                  onChange={(e) => update(i, { bindPort: toPort(e.target.value) })}
+                  placeholder={remote ? "auto" : dynamic ? "1080" : "5433"}
+                  title={remote ? "Empty or 0: the server picks a free port" : undefined}
+                />
               </Field>
               {!dynamic && (
                 <>
-                  <Field label="Destination (from server)">
-                    <Input value={f.destHost ?? ""} onChange={(e) => update(i, { destHost: e.target.value })} placeholder="db.internal" />
+                  <Field label={remote ? "Destination (from this machine)" : "Destination (from server)"}>
+                    <Input value={f.destHost ?? ""} onChange={(e) => update(i, { destHost: e.target.value })} placeholder={remote ? "localhost" : "db.internal"} />
                   </Field>
                   <Field label="Port">
-                    <Input type="number" min={1} max={65535} value={f.destPort || ""} onChange={(e) => update(i, { destPort: toPort(e.target.value) })} placeholder="5432" />
+                    <Input type="number" min={1} max={65535} value={f.destPort || ""} onChange={(e) => update(i, { destPort: toPort(e.target.value) })} placeholder={remote ? "8000" : "5432"} />
                   </Field>
                 </>
               )}
@@ -156,7 +166,13 @@ function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onCha
               onChange={(v) => update(i, { bindHost: v ? "0.0.0.0" : "127.0.0.1" })}
               label="Allow connections from other devices"
               hint={
-                exposed ? (
+                remote ? (
+                  exposed ? (
+                    <span className="text-warn">The port will be open to the server's network, if GatewayPorts in its sshd_config allows it.</span>
+                  ) : (
+                    "Off: only the server itself can use the port (127.0.0.1)."
+                  )
+                ) : exposed ? (
                   <span className="text-warn">Port {f.bindPort || "?"} will be open to your local network, not just this computer.</span>
                 ) : (
                   "Off: only this computer can use the port (127.0.0.1)."
@@ -164,7 +180,7 @@ function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onCha
               }
             />
             {exposed && (
-              <Field label="Listen address" hint="0.0.0.0 = every network interface.">
+              <Field label={remote ? "Listen address on the server" : "Listen address"} hint="0.0.0.0 = every network interface.">
                 <Input value={f.bindHost} onChange={(e) => update(i, { bindHost: e.target.value.trim() })} placeholder="0.0.0.0" />
               </Field>
             )}

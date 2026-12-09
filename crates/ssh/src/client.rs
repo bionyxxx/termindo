@@ -1,8 +1,9 @@
 //! SSH connection setup and authentication.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use russh::client::{self, AuthResult, KeyboardInteractiveAuthResponse};
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::error::{Result, SshError};
+use crate::forward::{self, RemoteTarget};
 use crate::prompt_timeout;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -147,10 +149,14 @@ impl ConnectConfig {
     }
 }
 
+/// Remote forwards on a connection: port on the server -> where its clients go.
+pub(crate) type RemoteForwards = Arc<Mutex<HashMap<u32, RemoteTarget>>>;
+
 pub(crate) struct Handler {
     host: String,
     port: u16,
     interaction: Arc<dyn Interaction>,
+    remote: RemoteForwards,
 }
 
 impl client::Handler for Handler {
@@ -185,6 +191,25 @@ impl client::Handler for Handler {
         }
         Ok(true)
     }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        // Unknown port: dropping `reply` rejects the channel.
+        let target = self.remote.lock().unwrap().get(&connected_port).cloned();
+        if let Some(target) = target {
+            // Spawned: this callback runs on the session loop.
+            tokio::spawn(forward::serve_remote(channel, reply, target));
+        }
+        Ok(())
+    }
 }
 
 /// An authenticated SSH connection. Channels (shells, SFTP) are opened on it.
@@ -193,6 +218,7 @@ pub struct SshConnection {
     /// Keeps the jump-host connection alive for the lifetime of this one.
     _jump: Option<Box<SshConnection>>,
     target: String,
+    remote: RemoteForwards,
 }
 
 impl SshConnection {
@@ -222,10 +248,12 @@ impl SshConnection {
             nodelay: true,
             ..Default::default()
         });
+        let remote = RemoteForwards::default();
         let handler = Handler {
             host: cfg.host.clone(),
             port: cfg.port,
             interaction: interaction.clone(),
+            remote: remote.clone(),
         };
 
         let (mut handle, jump) = match &cfg.jump {
@@ -262,6 +290,7 @@ impl SshConnection {
             handle,
             _jump: jump,
             target: cfg.target(),
+            remote,
         })
     }
 
@@ -275,6 +304,10 @@ impl SshConnection {
 
     pub(crate) fn handle(&self) -> &client::Handle<Handler> {
         &self.handle
+    }
+
+    pub(crate) fn remote(&self) -> &RemoteForwards {
+        &self.remote
     }
 
     /// Run a command and collect its stdout/stderr and exit status.

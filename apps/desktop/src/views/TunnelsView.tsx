@@ -12,9 +12,11 @@ import type { Host, PortForward, TunnelState } from "../lib/types";
 // One per host, so a host's forwards share the password typed for its connection.
 const secrets = new Map<string, PromptedSecrets>();
 
-function forwardSummary(f: PortForward): string {
-  if (f.kind === "dynamic") return `D ${f.bindHost}:${f.bindPort} (SOCKS5)`;
-  return `L ${f.bindHost}:${f.bindPort} → ${f.destHost}:${f.destPort}`;
+/** `port` is where it listens: for remote forwards, the port the server reported. */
+function forwardSummary(f: PortForward, port: number | string): string {
+  if (f.kind === "dynamic") return `D ${f.bindHost}:${port} (SOCKS5)`;
+  if (f.kind === "remote") return `R server ${f.bindHost}:${port} → ${f.destHost}:${f.destPort}`;
+  return `L ${f.bindHost}:${port} → ${f.destHost}:${f.destPort}`;
 }
 
 async function start(host: Host, f: PortForward): Promise<void> {
@@ -47,13 +49,15 @@ function ForwardRow({ host, f }: { host: Host; f: PortForward }) {
   const st = useTunnels((s) => s.items[f.id]);
   const state = st?.state ?? "stopped";
   const running = state === "active" || state === "starting";
-  const local = `${f.bindHost === "0.0.0.0" ? "127.0.0.1" : f.bindHost}:${f.bindPort}`;
+  const port = (state === "active" && st?.boundPort) || f.bindPort || "auto";
+  // For a remote forward this is the address to use on the server.
+  const local = `${f.bindHost === "0.0.0.0" ? "127.0.0.1" : f.bindHost}:${port}`;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_120px_auto] items-center gap-4 border-t border-line px-5 py-3">
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <StatusDot status={DOT[state]} />
-          <span className="selectable truncate font-mono text-sm text-fg">{forwardSummary(f)}</span>
+          <span className="selectable truncate font-mono text-sm text-fg">{forwardSummary(f, port)}</span>
           {f.label && <span className="truncate text-[13px] text-muted">{f.label}</span>}
         </div>
         {st?.error && <span className="selectable pl-[18px] text-xs text-danger">{st.error}</span>}
@@ -62,7 +66,7 @@ function ForwardRow({ host, f }: { host: Host; f: PortForward }) {
         {state === "active" ? `${st?.connections ?? 0} connection${st?.connections === 1 ? "" : "s"}` : state}
       </span>
       <div className="flex gap-2">
-        <Button size="icon" variant="ghost" title={`Copy ${local}`} onClick={() => void writeText(local)}>
+        <Button size="icon" variant="ghost" title={`Copy ${local}`} disabled={port === "auto"} onClick={() => void writeText(local)}>
           <Copy size={16} />
         </Button>
         {running ? (
