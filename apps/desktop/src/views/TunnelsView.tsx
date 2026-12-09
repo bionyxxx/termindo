@@ -13,6 +13,7 @@ import type { Host, PortForward, TunnelState } from "../lib/types";
 const secrets = new Map<string, PromptedSecrets>();
 
 function forwardSummary(f: PortForward): string {
+  if (f.kind === "dynamic") return `D ${f.bindHost}:${f.bindPort} (SOCKS5)`;
   return `L ${f.bindHost}:${f.bindPort} → ${f.destHost}:${f.destPort}`;
 }
 

@@ -11,6 +11,7 @@ use tokio::task::JoinSet;
 
 use crate::client::SshConnection;
 use crate::error::{Result, SshError};
+use crate::socks;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ForwardEvent {
@@ -41,6 +42,15 @@ impl Drop for ForwardHandle {
     }
 }
 
+/// Where a client connection goes.
+#[derive(Clone)]
+enum Target {
+    /// `-L`: always this destination.
+    Fixed((String, u16)),
+    /// `-D`: chosen by the client through SOCKS5.
+    Socks,
+}
+
 /// `-L`: listen on `bind` here, connect each client to `dest` as seen by the server.
 pub async fn start_local(
     conn: Arc<SshConnection>,
@@ -48,12 +58,31 @@ pub async fn start_local(
     dest: (String, u16),
     on_event: impl Fn(ForwardEvent) + Send + Sync + 'static,
 ) -> Result<ForwardHandle> {
+    listen(conn, bind, Target::Fixed(dest), Arc::new(on_event)).await
+}
+
+/// `-D`: SOCKS5 proxy on `bind` here; each client picks its destination.
+pub async fn start_dynamic(
+    conn: Arc<SshConnection>,
+    bind: (String, u16),
+    on_event: impl Fn(ForwardEvent) + Send + Sync + 'static,
+) -> Result<ForwardHandle> {
+    listen(conn, bind, Target::Socks, Arc::new(on_event)).await
+}
+
+type OnEvent = Arc<dyn Fn(ForwardEvent) + Send + Sync>;
+
+async fn listen(
+    conn: Arc<SshConnection>,
+    bind: (String, u16),
+    target: Target,
+    on_event: OnEvent,
+) -> Result<ForwardHandle> {
     // Bound here, not in the task, so "port in use" reaches the caller.
     let listener = TcpListener::bind((bind.0.as_str(), bind.1))
         .await
         .map_err(|e| bind_error(e, &bind))?;
     let port = listener.local_addr()?.port();
-    let on_event: Arc<dyn Fn(ForwardEvent) + Send + Sync> = Arc::new(on_event);
     let task = tokio::spawn(async move {
         // Owned by this task, so aborting it closes every client connection too.
         let mut clients = JoinSet::new();
@@ -61,7 +90,7 @@ pub async fn start_local(
             tokio::select! {
                 accepted = listener.accept() => match accepted {
                     Ok((tcp, peer)) => {
-                        clients.spawn(serve_local(conn.clone(), tcp, peer, dest.clone(), on_event.clone()));
+                        clients.spawn(serve(conn.clone(), tcp, peer, target.clone(), on_event.clone()));
                     }
                     Err(e) => {
                         on_event(ForwardEvent::Error(format!("accept failed: {e}")));
@@ -79,13 +108,21 @@ pub async fn start_local(
     })
 }
 
-async fn serve_local(
+async fn serve(
     conn: Arc<SshConnection>,
     mut tcp: TcpStream,
     peer: SocketAddr,
-    dest: (String, u16),
-    on_event: Arc<dyn Fn(ForwardEvent) + Send + Sync>,
+    target: Target,
+    on_event: OnEvent,
 ) {
+    let socks = matches!(target, Target::Socks);
+    let dest = match target {
+        Target::Fixed(dest) => dest,
+        Target::Socks => match socks::handshake(&mut tcp).await {
+            Ok(dest) => dest,
+            Err(e) => return on_event(ForwardEvent::Error(e.to_string())),
+        },
+    };
     let channel = conn
         .handle()
         .channel_open_direct_tcpip(
@@ -97,11 +134,20 @@ async fn serve_local(
         .await;
     match channel {
         Ok(channel) => {
+            // SOCKS success is only sent once the server has opened the channel.
+            if socks && socks::reply(&mut tcp, socks::SUCCEEDED).await.is_err() {
+                return;
+            }
             on_event(ForwardEvent::Opened);
             let _ = tokio::io::copy_bidirectional(&mut tcp, &mut channel.into_stream()).await;
             on_event(ForwardEvent::Closed);
         }
-        Err(e) => on_event(ForwardEvent::Error(open_error(&e, &dest))),
+        Err(e) => {
+            if socks {
+                let _ = socks::reply(&mut tcp, socks::CONNECTION_REFUSED).await;
+            }
+            on_event(ForwardEvent::Error(open_error(&e, &dest)))
+        }
     }
 }
 
