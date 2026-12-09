@@ -33,7 +33,7 @@ pub struct TunnelStatus {
     pub forward_id: String,
     pub state: TunnelState,
     pub connections: u32,
-    /// PR 3: the port the server picked for a remote forward on port 0.
+    /// Remote forwards: the port listened on at the server (picked by it when 0 was asked).
     pub bound_port: Option<u16>,
     /// Last error.
     pub error: Option<String>,

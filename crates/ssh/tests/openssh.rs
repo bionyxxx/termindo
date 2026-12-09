@@ -425,3 +425,80 @@ async fn dynamic_forward_connects() {
         .unwrap();
     assert_eq!(&banner, b"SSH-2.0-");
 }
+
+#[tokio::test]
+async fn remote_forward_reaches_local() {
+    use termindo_ssh::forward::{start_local, start_remote};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    let Some(conn) = connect().await else {
+        return eprintln!("TERMINDO_TEST_SSH not set, skipping");
+    };
+    let conn = Arc::new(conn);
+    // A service on this machine.
+    let service = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let service_port = service.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = service.accept().await {
+            let _ = s.write_all(b"pong").await;
+        }
+    });
+
+    let remote = start_remote(
+        conn.clone(),
+        ("127.0.0.1".into(), 0),
+        ("127.0.0.1".into(), service_port),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    let server_port = remote.port();
+    assert_ne!(server_port, 0, "server did not report the port it picked");
+
+    // Reach the server-side port through a local forward on the same connection: the data
+    // goes to the server and comes back over forwarded-tcpip.
+    let local = start_local(
+        conn.clone(),
+        ("127.0.0.1".into(), 0),
+        ("127.0.0.1".into(), server_port),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    let read_all = |port: u16| async move {
+        let mut tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let mut out = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), tcp.read_to_end(&mut out))
+            .await
+            .expect("read timeout")
+            .unwrap();
+        out
+    };
+    assert_eq!(read_all(local.port()).await, b"pong");
+
+    // Cancelled on drop: the server port no longer leads anywhere.
+    drop(remote);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(read_all(local.port()).await.is_empty());
+
+    // Explicit port: the server answers 0, the handle must still report the asked port.
+    let explicit = start_remote(
+        conn.clone(),
+        ("127.0.0.1".into(), 40123),
+        ("127.0.0.1".into(), service_port),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(explicit.port(), 40123);
+    let local = start_local(
+        conn.clone(),
+        ("127.0.0.1".into(), 0),
+        ("127.0.0.1".into(), 40123),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(read_all(local.port()).await, b"pong");
+}
