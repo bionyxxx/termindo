@@ -14,6 +14,7 @@ use tokio::sync::oneshot;
 use crate::error::{CmdError, CmdResult};
 use crate::sync::SyncState;
 use crate::transfers::TransferManager;
+use crate::tunnels::{HostTunnels, TunnelStatus};
 
 pub struct ShellSession {
     pub conn: Arc<SshConnection>,
@@ -38,6 +39,10 @@ pub struct AppState {
     pub sftp: Mutex<HashMap<String, Arc<SftpEntry>>>,
     pub prompts: Mutex<HashMap<String, oneshot::Sender<serde_json::Value>>>,
     pub transfers: Arc<TransferManager>,
+    /// Host id -> its connection and running forwards. Async lock: held while connecting.
+    pub tunnels: tokio::sync::Mutex<HashMap<String, HostTunnels>>,
+    /// Forward id -> last known status (kept after a forward stops, for the UI).
+    pub tunnel_status: Mutex<HashMap<String, TunnelStatus>>,
     pub sync: Arc<SyncState>,
     pub data_dir: PathBuf,
 }
@@ -51,6 +56,8 @@ impl AppState {
             sftp: Mutex::new(HashMap::new()),
             prompts: Mutex::new(HashMap::new()),
             transfers: Arc::new(TransferManager::default()),
+            tunnels: tokio::sync::Mutex::new(HashMap::new()),
+            tunnel_status: Mutex::new(HashMap::new()),
             sync: Arc::new(SyncState::default()),
             data_dir,
         }

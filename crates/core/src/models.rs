@@ -176,8 +176,56 @@ pub struct HostOptions {
     /// Initial remote directory for SFTP.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sftp_start_dir: Option<String>,
+    /// Saved port forwards for this host.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forwards: Vec<PortForward>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PortForward {
+    /// Stable id, from `uid()` in the UI.
+    pub id: String,
+    pub kind: ForwardKind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Local: listen address here. Remote: listen address on the server.
+    #[serde(default = "loopback")]
+    pub bind_host: String,
+    pub bind_port: u16,
+    /// Local/Remote only. Local: as seen by the server. Remote: as seen from this machine.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dest_host: String,
+    #[serde(default)]
+    pub dest_port: u16,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ForwardKind {
+    Local,
+    Remote,
+    Dynamic,
+}
+
+fn loopback() -> String {
+    "127.0.0.1".into()
+}
+
+impl PortForward {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.bind_port == 0 && self.kind != ForwardKind::Remote {
+            return Err("listen port is required".into());
+        }
+        if self.kind != ForwardKind::Dynamic
+            && (self.dest_host.trim().is_empty() || self.dest_port == 0)
+        {
+            return Err("destination host and port are required".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -626,5 +674,54 @@ pub mod b64_bytes {
         base64::engine::general_purpose::STANDARD
             .decode(s)
             .map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fwd(kind: ForwardKind, bind_port: u16, dest_host: &str, dest_port: u16) -> PortForward {
+        PortForward {
+            id: "f".into(),
+            kind,
+            label: String::new(),
+            bind_host: loopback(),
+            bind_port,
+            dest_host: dest_host.into(),
+            dest_port,
+        }
+    }
+
+    #[test]
+    fn validate_forwards() {
+        use ForwardKind::*;
+        assert!(fwd(Local, 5433, "db", 5432).validate().is_ok());
+        assert!(fwd(Local, 0, "db", 5432).validate().is_err());
+        assert!(fwd(Local, 5433, " ", 5432).validate().is_err());
+        assert!(fwd(Local, 5433, "db", 0).validate().is_err());
+        assert!(fwd(Remote, 0, "localhost", 8000).validate().is_ok());
+        assert!(fwd(Remote, 0, "", 8000).validate().is_err());
+        assert!(fwd(Dynamic, 1080, "", 0).validate().is_ok());
+        assert!(fwd(Dynamic, 0, "", 0).validate().is_err());
+    }
+
+    #[test]
+    fn host_options_json_round_trip() {
+        let old: HostOptions = serde_json::from_str(r#"{"keepaliveSecs":10,"future":1}"#).unwrap();
+        assert!(old.forwards.is_empty());
+        assert_eq!(
+            serde_json::to_string(&old).unwrap(),
+            r#"{"keepaliveSecs":10,"future":1}"#
+        );
+
+        let json = r#"{"forwards":[{"id":"a","kind":"local","bindHost":"127.0.0.1","bindPort":5433,"destHost":"db","destPort":5432}]}"#;
+        let opts: HostOptions = serde_json::from_str(json).unwrap();
+        assert_eq!(opts.forwards[0].kind, ForwardKind::Local);
+        assert_eq!(serde_json::to_string(&opts).unwrap(), json);
+
+        let bare: PortForward =
+            serde_json::from_str(r#"{"id":"b","kind":"dynamic","bindPort":1080}"#).unwrap();
+        assert_eq!(bare.bind_host, "127.0.0.1");
     }
 }

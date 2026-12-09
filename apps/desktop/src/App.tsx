@@ -5,9 +5,10 @@ import { useData } from "./stores/data";
 import { useSettings } from "./stores/settings";
 import { toast, useUi } from "./stores/ui";
 import { useTransfers } from "./stores/transfers";
+import { useTunnels } from "./stores/tunnels";
 import { findSession } from "./terminal/registry";
 import { checkForUpdates } from "./lib/updates";
-import type { PromptEvent, SyncStatus, TransferInfo } from "./lib/types";
+import type { PromptEvent, SyncStatus, TransferInfo, TunnelStatus } from "./lib/types";
 import { LockScreen } from "./views/LockScreen";
 import { Workspace } from "./views/Workspace";
 import { PromptHost } from "./components/Prompts";
@@ -39,6 +40,7 @@ function useBackendEvents() {
       }),
       listen<SyncStatus>("sync-status", () => void useApp.getState().refreshAccount()),
       listen<TransferInfo>("transfer-update", (e) => useTransfers.getState().upsert(e.payload)),
+      listen<TunnelStatus>("tunnel-update", (e) => useTunnels.getState().upsert(e.payload)),
       listen<{ remotePath: string; ok: boolean; error: string | null }>("sftp-edit", (e) => {
         const name = e.payload.remotePath.split("/").pop();
         if (e.payload.ok) toast(`Uploaded ${name}`, "success");

@@ -6,13 +6,14 @@ mod interaction;
 mod state;
 mod sync;
 mod transfers;
+mod tunnels;
 
 use std::path::PathBuf;
 
 use tauri::Manager;
 use termindo_core::db::Db;
 
-use crate::commands::{account, data, sftp, ssh, update, vault};
+use crate::commands::{account, data, sftp, ssh, tunnel, update, vault};
 use crate::state::AppState;
 
 fn data_dir(app: &tauri::App) -> PathBuf {
@@ -172,6 +173,10 @@ pub fn run() {
             sftp::sftp_edit,
             sftp::sftp_edit_stop,
             sftp::open_local,
+            // port forwarding
+            tunnel::tunnel_start,
+            tunnel::tunnel_stop,
+            tunnel::tunnel_list,
             // account & sync
             account::account_info,
             account::account_register,

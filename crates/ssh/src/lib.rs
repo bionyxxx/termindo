@@ -2,11 +2,13 @@
 //!
 //! * [`client`]: connection setup, host key verification, authentication, ProxyJump
 //! * [`shell`]: interactive PTY shell channels
+//! * [`forward`]: TCP port forwarding
 //! * [`sftp`]: SFTP file operations and resumable transfers
 //! * [`keys`]: key generation and parsing
 
 pub mod client;
 pub mod error;
+pub mod forward;
 pub mod keys;
 mod prompt_timeout;
 pub mod sftp;

@@ -27,6 +27,8 @@ pub enum SshError {
     Sftp(#[from] russh_sftp::client::error::Error),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Forward(String),
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { uid } from "../lib/utils";
 import type { PromptEvent } from "../lib/types";
 
-export type View = "hosts" | "snippets" | "keychain" | "knownHosts" | "history" | "settings";
+export type View = "hosts" | "snippets" | "keychain" | "tunnels" | "knownHosts" | "history" | "settings";
 
 /**
  * What the command palette does when a host is picked: open a new tab (the default) or fill the

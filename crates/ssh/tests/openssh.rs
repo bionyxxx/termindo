@@ -348,3 +348,44 @@ async fn jump_host_auth_failure_names_the_hop() {
         Ok(_) => panic!("wrong password accepted"),
     }
 }
+
+#[tokio::test]
+async fn local_forward_reaches_dest() {
+    use termindo_ssh::forward::{start_local, ForwardEvent};
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpStream;
+
+    let Some(conn) = connect().await else {
+        return eprintln!("TERMINDO_TEST_SSH not set, skipping");
+    };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    // sshd inside the container listens on 2222, whatever port the host maps it to.
+    let fwd = start_local(
+        Arc::new(conn),
+        ("127.0.0.1".into(), 0),
+        ("127.0.0.1".into(), 2222),
+        move |ev| {
+            let _ = tx.send(ev);
+        },
+    )
+    .await
+    .unwrap();
+    let port = fwd.port();
+
+    let mut tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut buf = [0u8; 8];
+    tokio::time::timeout(Duration::from_secs(10), tcp.read_exact(&mut buf))
+        .await
+        .expect("banner timeout")
+        .unwrap();
+    assert_eq!(&buf, b"SSH-2.0-");
+    assert_eq!(rx.recv().await, Some(ForwardEvent::Opened));
+
+    drop(fwd);
+    // Abort takes effect when the runtime next polls the task.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        TcpStream::connect(("127.0.0.1", port)).await.is_err(),
+        "listener still open after the handle was dropped"
+    );
+}
