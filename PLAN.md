@@ -216,7 +216,7 @@ Prinsip: **offline-first** — semua operasi terhadap SQLite lokal, sync berjala
 
 ---
 
-## 9. Status implementasi (2026-11-28)
+## 9. Status implementasi (2026-12-09)
 
 Rilis terakhir: **v0.1.9**. Status di bawah berasal dari pembacaan kode dan test otomatis;
 yang diuji manual di aplikasi disebut di bagian Verifikasi.
@@ -228,7 +228,7 @@ yang diuji manual di aplikasi disebut di bagian Verifikasi.
 | F3 Workspace UX | ✅ | Tabs (drag), split pane (termasuk split ke host lain dalam satu tab), broadcast input, restore sesi, host/grup/tag, command palette, snippet + placeholder, import `~/.ssh/config`, JSON/CSV backup, riwayat |
 | F4 SFTP | ✅ | Dual pane, drag & drop (termasuk dari file manager), queue + prioritas, pause/resume/retry, edit remote, chmod/rename/delete |
 | F5 Sync & akun | ✅ | Server Axum + Postgres, JWT + refresh rotation, E2E record envelope, LWW + tombstone, device management, recovery, Docker compose untuk self-host |
-| F6 Polish & rilis | 🟡 | Packaging (`.deb`, `.rpm`, AppImage, `.dmg`, `.msi`, NSIS), auto-update (`.deb`/`.rpm` manual), ProxyJump di editor host, daftar & hapus known hosts |
+| F6 Polish & rilis | 🟡 | Packaging (`.deb`, `.rpm`, AppImage, `.dmg`, `.msi`, NSIS), auto-update (`.deb`/`.rpm` manual), ProxyJump di editor host, daftar & hapus known hosts, port forwarding (local, remote, dynamic SOCKS5) |
 
 ✅ isi fase di §5 sudah ada (celah terhadap rincian §4 tercantum di bawah) · 🟡 sebagian
 
@@ -237,8 +237,8 @@ yang diuji manual di aplikasi disebut di bagian Verifikasi.
 - **F3:** layout tersimpan per host/group (hanya ada satu sesi global); hotkey snippet
   (field di database ada, UI dan key binding tidak ada).
 - **F4:** breadcrumb dan file tree remote; verifikasi checksum transfer.
-- **F6:** port forwarding (opsional); code signing dan notarization OS (yang ditandatangani
-  hanya bundle updater); QA manual lintas OS.
+- **F6:** code signing dan notarization OS (yang ditandatangani hanya bundle updater);
+  QA manual lintas OS.
 - **Testing (§2.3):** e2e Playwright; testcontainers.
 - **Lain-lain:** system tray dan modul `config` di core (§3.1); local terminal (rencana masa depan).
 
@@ -248,6 +248,10 @@ yang diuji manual di aplikasi disebut di bagian Verifikasi.
 - Quick connect hanya mendukung password.
 - Search SFTP hanya memfilter folder yang sedang dibuka.
 - Antrean transfer hanya di memori; menutup tab SFTP membatalkan transfer tanpa konfirmasi.
+- Port forwarding: tunnel tidak auto-start/auto-reconnect; tunnel yang sedang jalan tidak ikut
+  berhenti saat forward-nya diubah/dihapus atau host-nya dihapus; mematikan tunnel remote menutup
+  port di server tapi koneksi yang sedang terbuka baru selesai saat salah satu sisi menutupnya.
+  `*Forward` dari `~/.ssh/config` tidak diimpor.
 - Edit file remote dibatasi 20 MB, tidak mendeteksi perubahan di server, dan tidak bisa
   dihentikan dari UI.
 - Koneksi SFTP di riwayat tidak pernah dicatat selesai.

@@ -25,6 +25,11 @@ Dibangun dengan **Rust** (Tauri 2, russh, rusqlite, Axum) dan **React + TypeScri
 - **SFTP**: browser dua panel lokal/remote, drag & drop (juga dari file manager Anda),
   unggah/unduh file dan folder, antrean transfer dengan prioritas, jeda/lanjutkan/coba lagi,
   edit file remote di editor lokal (otomatis diunggah saat disimpan), chmod/ganti nama/hapus/buat baru.
+- **Port forwarding**: tunnel local (`-L`), remote (`-R`), dan dynamic (`-D`, proxy SOCKS5)
+  disimpan per host dan ikut sinkronisasi. Nyalakan/matikan dari view **Port forwarding**, lengkap
+  dengan status, jumlah koneksi, dan error. Listener default hanya di `127.0.0.1`; membukanya ke
+  jaringan lain butuh pilihan eksplisit. Semua tunnel satu host berbagi satu koneksi SSH sendiri,
+  jadi tetap hidup saat tab terminal ditutup.
 - **Vault**: master password Argon2id, kredensial terenkripsi XChaCha20-Poly1305, recovery key,
   buka kunci lewat keychain OS (opsional), kunci otomatis, pembuatan key Ed25519.
 - **Sinkronisasi** (opsional): sinkronisasi E2E terenkripsi zero-knowledge dengan pengelolaan
