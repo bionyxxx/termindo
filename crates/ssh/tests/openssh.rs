@@ -389,3 +389,39 @@ async fn local_forward_reaches_dest() {
         "listener still open after the handle was dropped"
     );
 }
+
+#[tokio::test]
+async fn dynamic_forward_connects() {
+    use termindo_ssh::forward::start_dynamic;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    let Some(conn) = connect().await else {
+        return eprintln!("TERMINDO_TEST_SSH not set, skipping");
+    };
+    let fwd = start_dynamic(Arc::new(conn), ("127.0.0.1".into(), 0), |_| {})
+        .await
+        .unwrap();
+    let mut tcp = TcpStream::connect(("127.0.0.1", fwd.port())).await.unwrap();
+    let io = async {
+        tcp.write_all(&[5, 1, 0]).await?;
+        let mut greeting = [0u8; 2];
+        tcp.read_exact(&mut greeting).await?;
+        assert_eq!(greeting, [5, 0]);
+        // CONNECT 127.0.0.1:2222, the container's own sshd.
+        let mut req = vec![5, 1, 0, 1, 127, 0, 0, 1];
+        req.extend_from_slice(&2222u16.to_be_bytes());
+        tcp.write_all(&req).await?;
+        let mut reply = [0u8; 10];
+        tcp.read_exact(&mut reply).await?;
+        assert_eq!(reply[1], 0, "SOCKS reply code");
+        let mut banner = [0u8; 8];
+        tcp.read_exact(&mut banner).await?;
+        std::io::Result::Ok(banner)
+    };
+    let banner = tokio::time::timeout(Duration::from_secs(10), io)
+        .await
+        .expect("SOCKS timeout")
+        .unwrap();
+    assert_eq!(&banner, b"SSH-2.0-");
+}

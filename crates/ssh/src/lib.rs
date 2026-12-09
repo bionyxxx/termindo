@@ -13,6 +13,7 @@ pub mod keys;
 mod prompt_timeout;
 pub mod sftp;
 pub mod shell;
+mod socks;
 
 pub use client::{
     AuthMethod, ConnectConfig, HostKeyInfo, Interaction, KbdPrompt, KbdRequest, SshConnection,

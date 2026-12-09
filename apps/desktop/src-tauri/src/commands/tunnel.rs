@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use termindo_core::models::ForwardKind;
-use termindo_ssh::forward::start_local;
+use termindo_ssh::forward::{start_dynamic, start_local};
 
 use crate::commands::ssh::{connect_host, resolve_target, ConnectTarget};
 use crate::error::{CmdError, CmdResult};
@@ -31,10 +31,8 @@ pub async fn tunnel_start(
         .cloned()
         .ok_or_else(|| CmdError::not_found("port forward not found"))?;
     fwd.validate().map_err(CmdError::invalid)?;
-    if fwd.kind != ForwardKind::Local {
-        return Err(CmdError::invalid(
-            "only local forwarding is supported for now",
-        ));
+    if fwd.kind == ForwardKind::Remote {
+        return Err(CmdError::invalid("remote forwarding is not supported yet"));
     }
 
     // Held across connect, so two quick clicks don't open two connections to the host.
@@ -80,13 +78,11 @@ pub async fn tunnel_start(
     };
 
     let events = tunnels::on_event(app.clone(), host.id.clone(), forward_id.clone());
-    let started = start_local(
-        conn,
-        (fwd.bind_host.clone(), fwd.bind_port),
-        (fwd.dest_host.clone(), fwd.dest_port),
-        events,
-    )
-    .await;
+    let bind = (fwd.bind_host.clone(), fwd.bind_port);
+    let started = match fwd.kind {
+        ForwardKind::Dynamic => start_dynamic(conn, bind, events).await,
+        _ => start_local(conn, bind, (fwd.dest_host.clone(), fwd.dest_port), events).await,
+    };
     let entry = map.get_mut(&host.id).unwrap();
     match started {
         Ok(handle) => {
