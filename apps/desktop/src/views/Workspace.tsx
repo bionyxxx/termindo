@@ -13,6 +13,7 @@ import { SnippetsView } from "./SnippetsView";
 import { KeychainView } from "./KeychainView";
 import { KnownHostsView } from "./KnownHostsView";
 import { HistoryView } from "./HistoryView";
+import { TunnelsView } from "./TunnelsView";
 import { SettingsView } from "./SettingsView";
 import { TerminalTabView } from "../terminal/TerminalTabView";
 import { SftpView } from "../sftp/SftpView";
@@ -277,6 +278,7 @@ function HomeView() {
       {view === "hosts" && <HostsView />}
       {view === "snippets" && <SnippetsView />}
       {view === "keychain" && <KeychainView />}
+      {view === "tunnels" && <TunnelsView />}
       {view === "knownHosts" && <KnownHostsView />}
       {view === "history" && <HistoryView />}
       {view === "settings" && <SettingsView />}

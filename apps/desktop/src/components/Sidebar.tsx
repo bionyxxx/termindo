@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Pencil,
   Trash2,
+  Cable,
 } from "lucide-react";
 import { useApp } from "../stores/app";
 import { groupColor, groupHostCount, PALETTE, useData } from "../stores/data";
@@ -30,6 +31,7 @@ const NAV: { id: View; label: string; icon: typeof Server }[] = [
   { id: "hosts", label: "Hosts", icon: Server },
   { id: "snippets", label: "Snippets", icon: Code2 },
   { id: "keychain", label: "Keychain", icon: KeyRound },
+  { id: "tunnels", label: "Port forwarding", icon: Cable },
   { id: "knownHosts", label: "Known hosts", icon: ShieldCheck },
   { id: "history", label: "History", icon: History },
 ];

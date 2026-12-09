@@ -22,7 +22,33 @@ export interface HostOptions {
   env?: [string, string][];
   color?: string;
   sftpStartDir?: string;
+  forwards?: PortForward[];
   [key: string]: unknown;
+}
+
+export type ForwardKind = "local" | "remote" | "dynamic";
+
+export interface PortForward {
+  id: string;
+  kind: ForwardKind;
+  label?: string;
+  /** Local: listen address here. Remote: listen address on the server. */
+  bindHost: string;
+  bindPort: number;
+  /** Local/Remote only. */
+  destHost?: string;
+  destPort?: number;
+}
+
+export type TunnelState = "starting" | "active" | "stopped" | "failed";
+
+export interface TunnelStatus {
+  hostId: string;
+  forwardId: string;
+  state: TunnelState;
+  connections: number;
+  boundPort: number | null;
+  error: string | null;
 }
 
 export interface Host {

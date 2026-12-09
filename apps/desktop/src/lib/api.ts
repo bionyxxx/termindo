@@ -84,6 +84,11 @@ export const api = {
   sshClose: (sessionId: string) => invoke<void>("ssh_close", { sessionId }),
   promptRespond: (id: string, value: unknown) => invoke<void>("prompt_respond", { id, value }),
 
+  // port forwarding
+  tunnelStart: (target: T.ConnectTarget, forwardId: string) => invoke<void>("tunnel_start", { target, forwardId }),
+  tunnelStop: (hostId: string, forwardId: string) => invoke<void>("tunnel_stop", { hostId, forwardId }),
+  tunnelList: () => invoke<T.TunnelStatus[]>("tunnel_list"),
+
   // sftp
   sftpOpen: (sftpId: string, target: T.ConnectTarget) => invoke<T.SftpOpened>("sftp_open", { sftpId, target }),
   sftpClose: (sftpId: string) => invoke<void>("sftp_close", { sftpId }),

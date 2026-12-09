@@ -85,6 +85,10 @@ pub fn host_save(state: State<'_, AppState>, mut host: Host) -> CmdResult<Host> 
     if host.jump_host_id.as_deref() == Some(host.id.as_str()) {
         return Err(CmdError::invalid("a host cannot be its own jump host"));
     }
+    for f in &host.options.forwards {
+        f.validate()
+            .map_err(|e| CmdError::invalid(format!("port forward: {e}")))?;
+    }
     host.tags = host
         .tags
         .into_iter()

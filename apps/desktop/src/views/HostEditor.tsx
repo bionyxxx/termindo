@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { hostColor, PALETTE, useData } from "../stores/data";
-import { Check, FileKey, KeyRound, MessageSquare, Server, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { Check, FileKey, KeyRound, MessageSquare, Plus, Server, SlidersHorizontal, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "../stores/ui";
-import type { AuthType, Group, Host } from "../lib/types";
+import type { AuthType, Group, Host, PortForward } from "../lib/types";
 import { Button, Caption, Dialog, Field, Input, Select, Switch, Textarea } from "../components/ui";
-import { cn } from "../lib/utils";
+import { cn, uid } from "../lib/utils";
 
 const AUTH_TYPES: { id: AuthType; label: string; icon: typeof KeyRound }[] = [
   { id: "password", label: "Password", icon: KeyRound },
@@ -95,6 +95,67 @@ function ColorPicker({ value, onChange }: { value: string | null; onChange: (c: 
           </button>
         );
       })}
+    </div>
+  );
+}
+
+const toPort = (v: string) => Math.min(65535, Math.max(0, Math.floor(Number(v)) || 0));
+
+/** Saved port forwards. Only local forwarding is offered until the other kinds are implemented. */
+function ForwardsEditor({ forwards, onChange }: { forwards: PortForward[]; onChange: (f: PortForward[]) => void }) {
+  const update = (i: number, patch: Partial<PortForward>) => onChange(forwards.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const add = () => onChange([...forwards, { id: uid(), kind: "local", bindHost: "127.0.0.1", bindPort: 0, destHost: "127.0.0.1", destPort: 0 }]);
+  return (
+    <div className="flex flex-col gap-3">
+      {forwards.map((f, i) => {
+        const exposed = f.bindHost !== "127.0.0.1";
+        return (
+          <div key={f.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
+            <div className="grid grid-cols-[100px_90px_minmax(0,1fr)_90px_minmax(0,0.8fr)_auto] items-end gap-2">
+              <Field label="Type">
+                <Select value={f.kind} onChange={(e) => update(i, { kind: e.target.value as PortForward["kind"] })}>
+                  <option value="local">Local</option>
+                </Select>
+              </Field>
+              <Field label="Local port">
+                <Input type="number" min={1} max={65535} value={f.bindPort || ""} onChange={(e) => update(i, { bindPort: toPort(e.target.value) })} placeholder="5433" />
+              </Field>
+              <Field label="Destination (from server)">
+                <Input value={f.destHost ?? ""} onChange={(e) => update(i, { destHost: e.target.value })} placeholder="db.internal" />
+              </Field>
+              <Field label="Port">
+                <Input type="number" min={1} max={65535} value={f.destPort || ""} onChange={(e) => update(i, { destPort: toPort(e.target.value) })} placeholder="5432" />
+              </Field>
+              <Field label="Label">
+                <Input value={f.label ?? ""} onChange={(e) => update(i, { label: e.target.value || undefined })} placeholder="Postgres" />
+              </Field>
+              <Button type="button" size="icon" variant="danger" className="mb-1" title="Remove" onClick={() => onChange(forwards.filter((_, j) => j !== i))}>
+                <Trash2 size={16} />
+              </Button>
+            </div>
+            <Switch
+              checked={exposed}
+              onChange={(v) => update(i, { bindHost: v ? "0.0.0.0" : "127.0.0.1" })}
+              label="Allow connections from other devices"
+              hint={
+                exposed ? (
+                  <span className="text-warn">Port {f.bindPort || "?"} will be open to your local network, not just this computer.</span>
+                ) : (
+                  "Off: only this computer can use the port (127.0.0.1)."
+                )
+              }
+            />
+            {exposed && (
+              <Field label="Listen address" hint="0.0.0.0 = every network interface.">
+                <Input value={f.bindHost} onChange={(e) => update(i, { bindHost: e.target.value.trim() })} placeholder="0.0.0.0" />
+              </Field>
+            )}
+          </div>
+        );
+      })}
+      <Button type="button" variant="ghost" size="sm" className="self-start" onClick={add}>
+        <Plus size={14} /> Add port forward
+      </Button>
     </div>
   );
 }
@@ -196,7 +257,7 @@ export function HostEditor({ host, onClose }: { host: Host | null; onClose: () =
             onClick={() => setAdvanced((v) => !v)}
             className={cn("mr-auto flex items-center gap-2 text-[13px] hover:text-fg", advanced ? "text-accent" : "text-fg-2")}
           >
-            <SlidersHorizontal size={16} /> Advanced · keepalive, startup snippet, notes
+            <SlidersHorizontal size={16} /> Advanced · keepalive, port forwarding, notes
           </button>
           <Button variant="ghost" onClick={onClose}>
             Cancel
@@ -345,6 +406,11 @@ export function HostEditor({ host, onClose }: { host: Host | null; onClose: () =
             <Field label="Notes">
               <Textarea rows={2} value={h.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Field>
+          </Section>
+        )}
+        {advanced && (
+          <Section title="Port forwarding">
+            <ForwardsEditor forwards={h.options.forwards ?? []} onChange={(forwards) => setOpt({ forwards: forwards.length ? forwards : undefined })} />
           </Section>
         )}
         <button type="submit" className="hidden" />
